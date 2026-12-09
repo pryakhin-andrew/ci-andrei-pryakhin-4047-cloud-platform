@@ -1,131 +1,237 @@
-# campus-app — final project template
+# Music Rehearsal Rooms on a self-built AWS platform
 
-> **CSS4005 Cloud Infrastructure Construction — Final Project template (Narxoz University).** Click **“Use this template”** to create your own public repo.
-> Assignment: [final-project.pdf](https://weeebdev-edu.github.io/css4005/pdfs/final-project.pdf) · Rubric: [final-project-rubric.pdf](https://weeebdev-edu.github.io/css4005/pdfs/final-project-rubric.pdf) · Report template: [final-project-report-template.pdf](https://weeebdev-edu.github.io/css4005/pdfs/final-project-report-template.pdf) · Free tier guide: [free-tier-guide.pdf](https://weeebdev-edu.github.io/css4005/pdfs/free-tier-guide.pdf)
+CSS4005 Cloud Infrastructure Construction, final project. Andrei Pryakhin, resource prefix `ci-andrei-pryakhin-4047`.
 
+The app (`campus-app`, FastAPI) stores rehearsal room bookings. The grade is about the platform around it:
+a 3-tier network in two zones, a k3s cluster on autoscaled VMs behind an ALB, a self-hosted PostgreSQL
+primary and replica plus ClickHouse, S3 storage, IAM and secrets, CloudWatch monitoring, CI/CD and drills.
+Everything is Terraform and can be rebuilt from zero.
 
-A small, production-shaped web service that you **deploy and operate** for your
-final project. The app is done for you, already observable and configurable.
-Your job is everything around it: infrastructure, containers, orchestration,
-CI/CD, secrets, monitoring, logging, security and the database.
+## Architecture
 
-Click **Use this template** to create your own repository (public, so it works
-as a portfolio). Read your course's final-project assignment for the exact
-requirements and your personal variant.
+```mermaid
+flowchart TB
+  user((Users)) -->|HTTPS 443, HTTP 80 redirects| alb
 
-## What the app does
+  subgraph vpc["VPC 10.157.0.0/16, us-east-1"]
+    subgraph a["us-east-1a"]
+      pubA["public 10.157.0.0/24<br/>ALB node, NAT Gateway"]
+      appA["app 10.157.10.0/24<br/>k3s server 10.157.10.10<br/>k3s agent"]
+      dbA["db 10.157.20.0/24<br/>PostgreSQL primary 10.157.20.10<br/>ClickHouse 10.157.20.20"]
+    end
+    subgraph b["us-east-1b"]
+      pubB["public 10.157.1.0/24<br/>ALB node"]
+      appB["app 10.157.11.0/24<br/>k3s agent"]
+      dbB["db 10.157.21.0/24<br/>PostgreSQL replica 10.157.21.10"]
+    end
+    alb[ALB + self-signed cert in ACM] -->|NodePort 30080, /readyz| appA & appB
+    appA & appB -->|5432, 8123| dbA
+    dbA -->|streaming replication| dbB
+  end
 
-- Stores **items** (title, description) in a relational database:
-  **PostgreSQL** or **MySQL**.
-- Stores **attachments** in object storage: a local folder, **Amazon S3** or
-  **Google Cloud Storage**.
-- Optionally records every write as an event in **ClickHouse** (analytics).
-- Exposes **health checks**, **Prometheus metrics** and **JSON logs**.
-- Has a **password policy checker** you can use in your security checks.
-
-## Run it locally (5 minutes)
-
-You need Docker with Compose.
-
-```bash
-cp .env.example .env            # edit the values; never commit .env
-docker compose up --build       # app + PostgreSQL
-curl localhost:8000/readyz      # {"ready":true,...}
-curl -X POST localhost:8000/api/items -H 'content-type: application/json' -d '{"title":"hello"}'
+  appA & appB & dbA & dbB -->|egress| nat[NAT Gateway] --> internet((Internet))
+  appA & appB & dbA & dbB -->|gateway endpoint| s3[(S3 ci-andrei-pryakhin-4047-data<br/>items/, backups/, deploy/, bootstrap/)]
+  ecr[(ECR ci-andrei-pryakhin-4047-app)] -.->|node role pull| appA & appB
+  ssm[(SSM Parameter Store<br/>passwords, k3s token)] -.-> appA & dbA & dbB
+  cw[CloudWatch<br/>dashboard, 5 alarms, logs] -.->|SNS email| user
+  gh[GitHub Actions] -->|OIDC role| ecr
+  gh -->|SSM Run Command| appA
 ```
 
-Other local setups:
+| Tier | What runs there | Who can reach it |
+|---|---|---|
+| public | ALB, NAT Gateway | internet on 80/443 only |
+| app | k3s server + agent ASG, Traefik on NodePort 30080 | ALB security group only |
+| db | PostgreSQL 18 primary and replica, ClickHouse | k3s nodes security group only, NACL as a second layer |
 
-```bash
-# MySQL instead of PostgreSQL: switch DB_URL in .env to the mysql line, then
-docker compose --profile mysql up --build
-# ClickHouse analytics: uncomment CLICKHOUSE_URL in .env, then
-docker compose --profile clickhouse up --build
-# Prometheus (:9090) + Grafana (:3000, admin / GRAFANA_ADMIN_PASSWORD) with a ready dashboard
-docker compose --profile monitoring up --build
-# Port already taken on your machine? APP_PORT=8080 GRAFANA_PORT=3300 docker compose ...
+Decisions and trade-offs are in [docs/adr](docs/adr).
+
+## Variant
+
+| Field | Value | Where it is applied |
+|---|---|---|
+| theme | Music Rehearsal Rooms | `infra/terraform.tfvars` → `APP_NAME` |
+| resource_prefix | ci-andrei-pryakhin-4047 | every resource name, `Project` tag, Kubernetes namespace |
+| vpc_cidr | 10.157.0.0/16 | `infra/modules/network` |
+| traffic_pattern | steady | ASG target tracking at 50% CPU, k6 constant arrival rate |
+| rpo / rto | 1 h / 4 h | hourly `pg_dump` timer, drills print timings against 4 h |
+| monthly_budget_usd | 25 | `infra/modules/monitoring/budget.tf` |
+| db_engine | postgresql | `infra/vm/postgres.sh` |
+| clickhouse_required | yes | `infra/vm/clickhouse.sh`, `CLICKHOUSE_URL` |
+| cluster | k3s-on-autoscaled-vms | `infra/modules/cluster` |
+| hpa_cpu_target | 60 | `k8s/app/hpa.yaml` (rendered from tfvars) |
+| password_min_length / symbol | 13 / no | PostgreSQL `passwordcheck`, app checker, `tests/test_password_policy.py`, CI job |
+| alert_cpu_pct / alert_5xx_per_min | 60 / 20 | `infra/modules/monitoring/alarms.tf` |
+| backup_retention_days | 14 | S3 lifecycle on `backups/`, DLM snapshots, log retention |
+
+All variant values live in [infra/terraform.tfvars](infra/terraform.tfvars).
+
+## Repository layout
+
+```
+app/                     FastAPI app (variant changes: password policy without symbol, presigned downloads)
+app/sql/postgres_roles.sql  admin, app_rw, app_ro, replicator and the schema, run on the primary at boot
+infra/bootstrap/         S3 bucket for Terraform state (run once)
+infra/                   root module and terraform.tfvars
+infra/modules/           network, storage, registry, security, cluster, database, logging, monitoring
+infra/vm/                startup scripts, uploaded to S3 and run by user data
+infra/templates/         the user data template shared by every launch template
+k8s/app/                 Deployment, Service, Ingress, HPA, PDB, ConfigMap (kustomize)
+k8s/addons/              Prometheus, Grafana, Fluent Bit as k3s HelmChart objects, Grafana dashboard
+k8s/databases.yaml       Services + EndpointSlices that point to the DB VMs
+k8s/deploy.sh            runs on the k3s server: secrets from SSM, apply, rollout status
+scripts/                 deploy, kubectl and SSM session helpers
+scripts/drills/          self-healing, zone failure, DB failover, restore, roles, rolling update
+loadtest/steady.js       k6 load test
+docs/adr/                architecture decision records
 ```
 
-Run the tests and the linter without Docker:
+## Run it
+
+### 0. Tools on your laptop
 
 ```bash
-make venv && make test && make lint
+brew install --cask session-manager-plugin
 ```
 
-## Configuration (environment variables)
+```bash
+brew install k6
+```
 
-Every setting is an environment variable. **Any secret can instead be read from
-a file**: set `NAME_FILE=/path/to/file` (this is how Kubernetes and Docker
-secrets are mounted).
+You also need Docker running, Terraform ≥ 1.10, AWS CLI v2 with the `andrey-admin` profile as default, `jq`.
 
-| Variable | Required | Example / default | Meaning |
-|---|---|---|---|
-| `SECRET_KEY` | **yes** | 48 random chars | App secret. The app refuses to start if it's missing or shorter than 32 characters. |
-| `DB_URL` | **yes** | `postgresql+psycopg://app_rw:${DB_PASSWORD}@db:5432/campus` | Database. Use `mysql+pymysql://...` for MySQL. |
-| `DB_PASSWORD` | if `DB_URL` has `${DB_PASSWORD}` | from your secret manager | Filled into `DB_URL` and URL-encoded by the app. |
-| `CLICKHOUSE_URL` | no | `clickhouse://analytics:PW@clickhouse:8123/campus` | Enables the ClickHouse events table. |
-| `STORAGE_BACKEND` | no | `local` · `s3` · `gcs` | Where attachments go. |
-| `BUCKET` | for s3/gcs | `ivanov-230103-files` | Bucket name (or a folder for `local`). |
-| `APP_NAME` | no | `campus-app` | Shown on the home page. |
-| `APP_OWNER` | no | `Ivanov Ivan (230103001)` | **Put your name and ID here.** Shown on `/` and `/info`. |
-| `APP_VERSION`, `GIT_SHA` | no | set by your CI | Shown on `/info`; useful to prove which release is running. |
-| `LOG_LEVEL`, `LOG_FORMAT` | no | `INFO`, `json` | Logging. Keep JSON in production. |
-| `PASSWORD_MIN_LENGTH` | no | `12` | Used by the password checker. |
+### 1. GitHub repository
 
-Cloud credentials are **not** configured here. boto3 (AWS) and
-google-cloud-storage (GCP) use their default credential chains: an instance
-role or service account in the cloud, `AWS_ENDPOINT_URL` for local emulators.
-Never put access keys in the image, the repo or `.env` files you commit.
+Create a public repository from the template on GitHub (**Use this template**) named
+`ci-andrei-pryakhin-4047-cloud-platform`, then attach this working copy to it:
 
-## Endpoints
+```bash
+git remote set-url origin https://github.com/pryakhin-andrew/ci-andrei-pryakhin-4047-cloud-platform.git
+git fetch origin && git reset --mixed origin/main
+```
 
-| Method & path | What it does |
+Commit and push. CI runs lint, tests, gitleaks, Terraform validate, Trivy and the password policy job on every push.
+
+### 2. Terraform state bucket (once)
+
+```bash
+make bootstrap
+```
+
+### 3. Your email for alarms and the budget
+
+```bash
+cp infra/local.auto.tfvars.example infra/local.auto.tfvars
+```
+
+Edit the email. The file is ignored by git.
+
+### 4. Build the platform
+
+```bash
+make tf-init
+```
+
+```bash
+make plan
+```
+
+```bash
+time make apply
+```
+
+About 5 minutes for Terraform, then 5-8 minutes while the VMs install k3s, PostgreSQL and ClickHouse.
+Confirm the SNS subscription email. Follow a VM bootstrap in CloudWatch Logs, group `/ci-andrei-pryakhin-4047/bootstrap`.
+
+Check the cluster:
+
+```bash
+scripts/k.sh get nodes -L topology.kubernetes.io/zone
+```
+
+### 5. Image and first deploy
+
+```bash
+make push
+```
+
+```bash
+make deploy
+```
+
+```bash
+curl -k "$(terraform -chdir=infra output -raw app_url)/readyz"
+```
+
+`make push` builds `linux/arm64` and tags it with the current commit SHA, so commit first.
+
+### 6. CI/CD
+
+In the GitHub repository settings, **Variables**: `AWS_ROLE_ARN` = `terraform -chdir=infra output -raw github_actions_role_arn`,
+`PLATFORM_UP` = `true`. From now on every push to `main` builds, scans, pushes and deploys.
+Set `PLATFORM_UP` to `false` while the platform is destroyed. Rollback: **Actions → rollback → Run workflow** with an older SHA,
+or `scripts/k.sh -n ci-andrei-pryakhin-4047 rollout undo deployment/app`.
+
+### 7. Look inside
+
+| What | Command |
 |---|---|
-| `GET /` | HTML page with app name, owner, version and the host that served it |
-| `GET /info` | JSON: version, git sha, hostname, db engine, storage backend |
-| `GET /healthz` | Liveness: the process is up (no dependencies checked) |
-| `GET /readyz` | Readiness: database and storage reachable, else **503** |
-| `GET /metrics` | Prometheus: `http_requests_total`, `http_request_duration_seconds`, `items_total`, `db_up` |
-| `GET/POST /api/items` | List (with `limit`, `offset`) / create items |
-| `GET/PUT/DELETE /api/items/{id}` | Read / update / delete one item |
-| `POST/GET /api/items/{id}/attachment` | Upload / download a file (multipart field `file`, max 10 MB) |
-| `POST /api/admin/check-password` | `{"password": "..."}` → which policy rules pass |
+| kubectl on the server | `scripts/k.sh -n ci-andrei-pryakhin-4047 get pods -o wide` |
+| shell on a VM, no SSH | `scripts/session.sh k3s-server`, `scripts/session.sh pg-primary` |
+| Grafana (admin, password in SSM `/ci-andrei-pryakhin-4047/app/grafana`) | `make grafana`, then http://localhost:3000 |
+| CloudWatch dashboard | `terraform -chdir=infra output -raw dashboard_url` |
+| follow one request | Logs Insights saved query `ci-andrei-pryakhin-4047/trace-request-id`, request id from the `x-request-id` response header |
 
-Interactive API docs: `http://localhost:8000/docs`.
+### 8. Drills
 
-## What's in the repo
+| Drill | Command |
+|---|---|
+| load test, HPA and ASG scale out and in | `make loadtest RATE=80 DURATION=15m`, watch `scripts/k.sh -n ci-andrei-pryakhin-4047 get hpa` |
+| rolling update with zero failed requests | `scripts/drills/rolling-update.sh <new-sha>` |
+| self-healing: pod kill and VM terminate | `scripts/drills/self-healing.sh` |
+| zone failure | `scripts/drills/zone-failure.sh fail us-east-1a`, then `restore us-east-1a` |
+| roles and password policy | `scripts/drills/db-roles.sh` |
+| backup and restore vs RTO | `scripts/drills/db-restore.sh` |
+| DB failover vs RTO and RPO | `scripts/drills/db-failover.sh` |
 
+### 9. Tear down
+
+```bash
+make destroy
 ```
-app/                 the service (FastAPI, SQLAlchemy, prometheus-client)
-app/sql/             EXAMPLE least-privilege roles for PostgreSQL / MySQL, ClickHouse DDL
-tests/               pytest suite (uses SQLite, no services needed)
-Dockerfile           multi-stage, non-root, with HEALTHCHECK
-compose.yaml         LOCAL development only
-deploy/local/        Prometheus + Grafana config for the local monitoring profile
-.github/workflows/   ci.yml: lint + tests only
-```
 
-## What is deliberately left for you
+Destroy after every work session: the NAT Gateway, the ALB and public IPv4 bill per hour.
+At the very end also destroy `infra/bootstrap`.
 
-The template stops at "runs on my laptop". Your project adds, depending on your
-course and variant:
+## Cost
 
-- **Infrastructure as code** (Terraform) for your cloud: AWS **or** GCP.
-- **Networking**: your own VPC, subnets and firewall rules; the database is
-  never reachable from the internet.
-- **Orchestration**: Kubernetes manifests or a Helm chart (Deployment,
-  Service, Ingress, probes using `/healthz` and `/readyz`, resource limits,
-  autoscaling), or the platform your variant requires.
-- **Database**: your own PostgreSQL / MySQL (and ClickHouse if your variant
-  has it) with separate roles (`admin`, `app_rw`, `app_ro`), a password policy
-  and backups. Start from `app/sql/`, then harden it.
-- **Secrets**: a cloud secret manager (AWS Secrets Manager / SSM Parameter
-  Store, or GCP Secret Manager), delivered to the app as env vars or files.
-- **CI/CD**: extend `ci.yml` with image build, security checks (secret scan,
-  image scan, dependency audit, password policy), push to a registry, deploy
-  and rollback.
-- **Monitoring and logging**: scrape `/metrics`, dashboards, alert rules,
-  central collection of the JSON logs.
+| Item | Per hour |
+|---|---|
+| NAT Gateway | $0.045 + $0.045/GB |
+| ALB | ~$0.025 |
+| 3 public IPv4 (NAT, ALB) | $0.015 |
+| 6 × t4g.small | $0 until 31.12.2026 (750 free hours a month), then $0.10 |
+| EBS, CloudWatch, KMS, S3 | ~$0.01 |
 
-Keep the app code mostly as it is: you're graded on how you build, ship, secure
-and run it, not on new features.
+About $0.10 per hour in December 2026, $0.20 after. Running 24/7 it would be ~$75-145 a month, over the $25 cap,
+so the platform only lives while it is being worked on. A budget with alerts at 50/80/100% of $25 is part of Terraform.
+
+## Security notes
+
+- No SSH anywhere: SSM Session Manager only, no key pairs, no port 22 in any security group.
+- No access keys: instance roles for VMs, OIDC for GitHub Actions.
+- Secrets are `random_password` → SSM `SecureString`. They are in Terraform state, which is in a versioned,
+  KMS-encrypted S3 bucket with public access blocked and TLS-only access.
+- IMDSv2 is required everywhere. k3s nodes use hop limit 2, so pods use the node role: the app pods can
+  read and write `items/*` in the bucket and pull their own image. With IRSA-like workload identity
+  (not available on plain k3s) each pod would get its own role.
+- Accepted scanner findings with reasons: [.trivyignore](.trivyignore).
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| node missing | CloudWatch Logs `/ci-andrei-pryakhin-4047/bootstrap`, or `scripts/session.sh k3s-server` then `sudo journalctl -u k3s` |
+| ALB 502/503 | `scripts/k.sh -n ci-andrei-pryakhin-4047 get pods`, target health in the EC2 console, `curl /readyz` |
+| `/readyz` 503 | DB: `scripts/session.sh pg-primary`, `sudo systemctl status postgresql@18-main`, `sudo ss -tulpn` |
+| deploy failed | output of `scripts/deploy.sh`, `scripts/k.sh -n ci-andrei-pryakhin-4047 describe pod <pod>` |
