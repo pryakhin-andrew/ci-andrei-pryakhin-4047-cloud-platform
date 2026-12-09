@@ -9,7 +9,7 @@ import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -206,13 +206,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             item = get_or_404(s, item_id)
             if not item.attachment_key:
                 raise HTTPException(404, "no attachment")
+            signed = storage.url(item.attachment_key, settings.attachment_url_ttl)
+            if signed:
+                return RedirectResponse(signed, status_code=307)
             data = storage.get(item.attachment_key)
             headers = {"content-disposition": f'attachment; filename="{item.attachment_name}"'}
             return Response(data, media_type=item.attachment_type or "application/octet-stream", headers=headers)
 
     @app.post("/api/admin/check-password")
     def password_policy(body: PasswordIn):
-        return check_password(body.password, settings.password_min_length)
+        return check_password(body.password, settings.password_min_length, settings.password_require_symbol)
 
     return app
 
