@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespaces.yaml
+  - prometheus.yaml
+  - grafana.yaml
+  - fluent-bit.yaml
+
+configMapGenerator:
+  - name: grafana-dashboard-campus
+    namespace: monitoring
+    files:
+      - dashboards/campus-app.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
