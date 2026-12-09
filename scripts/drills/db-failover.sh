@@ -30,7 +30,8 @@ until [ "$(write "after failover")" = 201 ]; do sleep 2; done
 downtime=$(( $(date +%s) - start ))
 
 echo "== 5. check the marker survived"
-if curl -sk "$url/api/items?limit=100&offset=0" | grep -q "before failover"; then lost=no; else lost=maybe; fi
+found=$(remote "$replica" "runuser -u postgres -- psql -d campus -tAc \"SELECT count(*) FROM items WHERE title = '$marker'\"")
+if [ "$found" = 1 ]; then lost=no; else lost=yes; fi
 
 echo "write downtime: ${downtime}s, RTO 240 min = 14400s"
 echo "marker row lost: $lost, RPO 60 min"
