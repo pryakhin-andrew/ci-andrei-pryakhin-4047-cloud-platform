@@ -74,6 +74,10 @@ resource "aws_instance" "server" {
     Name = "${var.prefix}-k3s-server"
     Role = "k3s-server"
   }
+
+  lifecycle {
+    ignore_changes = [launch_template, user_data]
+  }
 }
 
 resource "aws_autoscaling_group" "agents" {

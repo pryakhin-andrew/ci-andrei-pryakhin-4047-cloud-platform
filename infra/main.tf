@@ -79,10 +79,10 @@ module "logging" {
 resource "aws_s3_object" "bootstrap" {
   for_each = local.all_bootstrap_files
 
-  bucket = module.storage.bucket
-  key    = "bootstrap/${each.key}"
-  source = each.value
-  etag   = filemd5(each.value)
+  bucket      = module.storage.bucket
+  key         = "bootstrap/${each.key}"
+  source      = each.value
+  source_hash = filemd5(each.value)
 }
 
 resource "aws_ssm_parameter" "deploy_config" {

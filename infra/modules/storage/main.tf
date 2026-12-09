@@ -139,7 +139,7 @@ resource "aws_dlm_lifecycle_policy" "db_data" {
       create_rule {
         interval      = 24
         interval_unit = "HOURS"
-        times         = ["02:00"]
+        times         = ["13:00"]
       }
       retain_rule {
         count = var.backup_retention_days

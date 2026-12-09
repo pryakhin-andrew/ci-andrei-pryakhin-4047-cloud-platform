@@ -82,6 +82,10 @@ resource "aws_instance" "postgres" {
     DbRole       = each.key
     DataVolumeId = aws_ebs_volume.pg_data[each.key].id
   }
+
+  lifecycle {
+    ignore_changes = [launch_template, user_data]
+  }
 }
 
 resource "aws_volume_attachment" "pg_data" {
@@ -108,5 +112,9 @@ resource "aws_instance" "clickhouse" {
   tags = {
     Name = "${var.prefix}-clickhouse"
     Role = "clickhouse"
+  }
+
+  lifecycle {
+    ignore_changes = [launch_template, user_data]
   }
 }
