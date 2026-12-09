@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+exec > >(tee -a /var/log/platform-bootstrap.log) 2>&1
+
+cat > /etc/platform.env <<'ENV'
+%{ for k, v in env ~}
+${k}="${v}"
+%{ endfor ~}
+ENV
+chmod 0644 /etc/platform.env
+
+snap wait system seed.loaded
+snap install aws-cli --classic
+install -d -m 0755 /opt/platform
+/snap/bin/aws s3 cp --recursive --region ${region} "s3://${bucket}/bootstrap/" /opt/platform/
+chmod 0755 /opt/platform/*.sh
+/opt/platform/${role}.sh

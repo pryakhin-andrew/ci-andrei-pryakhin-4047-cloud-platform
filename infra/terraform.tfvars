@@ -1,0 +1,31 @@
+# Personal variant CSS4005: every value of the variant lives here. No secrets in this file.
+prefix                  = "ci-andrei-pryakhin-4047"
+theme                   = "Music Rehearsal Rooms"
+app_owner               = "Andrei Pryakhin"
+vpc_cidr                = "10.157.0.0/16"
+traffic_pattern         = "steady"
+rpo_minutes             = 60
+rto_minutes             = 240
+monthly_budget_usd      = 25
+db_engine               = "postgresql"
+clickhouse_required     = true
+cluster                 = "k3s-on-autoscaled-vms"
+hpa_cpu_target          = 60
+password_min_length     = 13
+password_require_symbol = false
+alert_cpu_pct           = 60
+alert_5xx_per_min       = 20
+backup_retention_days   = 14
+
+region                          = "us-east-1"
+azs                             = ["us-east-1a", "us-east-1b"]
+asg_cpu_target                  = 50
+instance_type                   = "t4g.small"
+clickhouse_instance_type        = "t4g.small"
+agent_min                       = 2
+agent_max                       = 4
+generated_password_length       = 24
+k3s_version                     = "v1.37.3+k3s1"
+ecr_credential_provider_version = "v1.37.1"
+github_oidc_sub_prefix          = "repo:pryakhin-andrew@264388725/ci-andrei-pryakhin-4047-cloud-platform@1489855455"
+log_retention_days              = 14

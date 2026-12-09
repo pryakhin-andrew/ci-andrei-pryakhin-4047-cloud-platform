@@ -15,6 +15,9 @@ data/
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+!infra/terraform.tfvars
+tfplan
+.terraform.lock.hcl.bak
 # keys
 *.pem
 *.key
