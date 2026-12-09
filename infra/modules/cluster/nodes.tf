@@ -115,6 +115,12 @@ resource "aws_autoscaling_group" "agents" {
     propagate_at_launch = true
   }
 
+  tag {
+    key                 = "Project"
+    value               = var.prefix
+    propagate_at_launch = true
+  }
+
   lifecycle {
     ignore_changes = [desired_capacity]
   }

@@ -25,6 +25,7 @@ CONF
 
 install_k3s server \
   --disable servicelb \
+  --node-taint CriticalAddonsOnly=true:NoExecute \
   --secrets-encryption \
   --write-kubeconfig-mode 0600 \
   --tls-san 127.0.0.1
