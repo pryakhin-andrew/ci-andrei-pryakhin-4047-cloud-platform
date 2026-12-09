@@ -35,7 +35,7 @@ echo "== secrets from SSM Parameter Store"
 kubectl apply -f "$BUNDLE_DIR/app/namespace.yaml"
 kubectl -n "$NAMESPACE" create secret generic app-secrets --from-file="$secrets" --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n monitoring create secret generic grafana-admin \
-  --from-literal=admin-user=admin --from-file=admin-password=<(param app/grafana) \
+  --from-literal=admin-user=admin --from-literal=admin-password="$(param app/grafana)" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 if ! kubectl -n "$NAMESPACE" get service postgres >/dev/null 2>&1; then
