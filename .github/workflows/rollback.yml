@@ -1,0 +1,33 @@
+name: rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Git SHA of an image already in ECR
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency: deploy
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: us-east-1
+      TAG: ${{ inputs.image_tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate the tag
+        run: '[[ "$TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "image_tag must be a full git SHA"; exit 1; }'
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Image exists in ECR
+        run: aws ecr describe-images --repository-name ci-andrei-pryakhin-4047-app --image-ids imageTag="$TAG" >/dev/null
+      - name: Deploy the previous image
+        run: scripts/deploy.sh "$TAG"

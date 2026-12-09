@@ -1,17 +1,23 @@
-# Starting point only: lint + tests. Extending it (build, security scans,
-# push to a registry, deploy, rollback) is part of your project.
 name: ci
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  AWS_REGION: us-east-1
+  ECR_REPOSITORY: ci-andrei-pryakhin-4047-app
+  TRIVY_IMAGE: aquasec/trivy:0.76.2
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.0
+
 jobs:
   test:
+    name: lint and test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,3 +29,95 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff check . && ruff format --check .
       - run: pytest -q
+
+  secret-scan:
+    name: gitleaks (full history)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: docker run --rm -v "$PWD:/repo" "$GITLEAKS_IMAGE" git /repo --redact --verbose --exit-code 1
+
+  terraform:
+    name: terraform fmt and validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.5
+      - run: terraform fmt -check -recursive infra
+      - run: terraform -chdir=infra init -backend=false -input=false
+      - run: terraform -chdir=infra validate
+
+  iac-scan:
+    name: trivy config (Terraform and Kubernetes)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" config \
+            --severity HIGH,CRITICAL --ignorefile /src/.trivyignore --exit-code 1 /src
+
+  image:
+    name: build, scan, password policy, push
+    runs-on: ubuntu-24.04-arm
+    needs: [test]
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (arm64, same arch as the t4g nodes)
+        run: docker build -t "app:${GITHUB_SHA}" .
+      - name: Trivy image scan, fail on CRITICAL
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
+            --severity HIGH,CRITICAL --exit-code 0 "app:${GITHUB_SHA}"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
+            --severity CRITICAL --ignore-unfixed --exit-code 1 "app:${GITHUB_SHA}"
+      - name: Password policy test against the built image
+        run: |
+          tfvar() { awk -F= -v k="$1" '$1 ~ "^"k" *$" {gsub(/[ "]/, "", $2); print $2}' infra/terraform.tfvars; }
+          docker run -d --name app -p 8000:8000 \
+            -e SECRET_KEY="$(openssl rand -hex 32)" -e DB_URL=sqlite:////tmp/ci.db \
+            -e PASSWORD_MIN_LENGTH="$(tfvar password_min_length)" \
+            -e PASSWORD_REQUIRE_SYMBOL="$(tfvar password_require_symbol)" \
+            "app:${GITHUB_SHA}"
+          for _ in $(seq 1 30); do curl -sf localhost:8000/readyz && break; sleep 1; done
+          scripts/ci/password-policy.sh http://localhost:8000
+      - name: AWS credentials through GitHub OIDC
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PLATFORM_UP == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Push to ECR with the immutable git SHA tag
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PLATFORM_UP == 'true'
+        run: |
+          registry="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.${AWS_REGION}.amazonaws.com"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          docker tag "app:${GITHUB_SHA}" "$registry/$ECR_REPOSITORY:${GITHUB_SHA}"
+          docker push "$registry/$ECR_REPOSITORY:${GITHUB_SHA}"
+          aws ecr wait image-scan-complete --repository-name "$ECR_REPOSITORY" --image-id imageTag="${GITHUB_SHA}" || true
+          aws ecr describe-image-scan-findings --repository-name "$ECR_REPOSITORY" --image-id imageTag="${GITHUB_SHA}" \
+            --query 'imageScanFindings.findingSeverityCounts' || true
+
+  deploy:
+    name: deploy to k3s
+    runs-on: ubuntu-latest
+    needs: [image, secret-scan, terraform, iac-scan]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PLATFORM_UP == 'true'
+    concurrency: deploy
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Rolling update, fails if readiness probes do not pass
+        run: scripts/deploy.sh "${GITHUB_SHA}"

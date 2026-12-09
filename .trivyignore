@@ -1,0 +1,37 @@
+# Accepted Trivy IaC findings. Every entry is also in the report's security findings table.
+
+# Security groups allow egress to 0.0.0.0/0: private nodes need NAT egress for ECR, S3, SSM, CloudWatch and apt
+AVD-AWS-0104
+AWS-0104
+
+# ALB security group allows 80/443 from 0.0.0.0/0: it is the public entry point, nothing else is open to the internet
+AVD-AWS-0107
+AWS-0107
+
+# The ALB is internet-facing by design, targets stay in private subnets
+AVD-AWS-0053
+AWS-0053
+
+# DB subnet NACL allows inbound 1024-65535 from 0.0.0.0/0: stateless return traffic for NAT egress, security groups still block it
+AVD-AWS-0105
+AWS-0105
+
+# IAM wildcards only for actions without resource-level permissions: ecr:GetAuthorizationToken, ec2:DescribeInstances, ssm:GetCommandInvocation
+AVD-AWS-0057
+AWS-0057
+
+# S3 uses SSE-KMS with the AWS managed key: no extra key cost, rotation handled by AWS
+AVD-AWS-0132
+AWS-0132
+
+# SNS uses the AWS managed key alias/aws/sns
+AVD-AWS-0095
+AWS-0095
+
+# aws_instance root volumes are encrypted through the launch template, the scanner does not resolve it
+AVD-AWS-0131
+AWS-0131
+
+# IMDSv2 is required through the launch template, the scanner does not resolve it
+AVD-AWS-0028
+AWS-0028
