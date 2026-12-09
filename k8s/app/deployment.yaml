@@ -5,7 +5,6 @@ metadata:
   labels:
     app: rehearsal-rooms
 spec:
-  replicas: 2
   revisionHistoryLimit: 10
   strategy:
     type: RollingUpdate
