@@ -26,9 +26,10 @@ kubectl apply -k "$BUNDLE_DIR/addons"
 secrets=$(mktemp -d -p /dev/shm)
 trap 'rm -rf "$secrets"' EXIT
 umask 077
-param db/app_rw > "$secrets/db_password"
-param app/secret_key > "$secrets/secret_key"
-echo "clickhouse://analytics:$(param db/clickhouse)@clickhouse:8123/campus" > "$secrets/clickhouse_url"
+printf '%s' "$(param db/app_rw)" > "$secrets/db_password"
+printf '%s' "$(param app/secret_key)" > "$secrets/secret_key"
+printf '%s' "clickhouse://analytics:$(param db/clickhouse)@clickhouse:8123/campus" > "$secrets/clickhouse_url"
+for f in "$secrets"/*; do [ -s "$f" ] || { echo "empty secret $(basename "$f")"; exit 1; }; done
 
 echo "== secrets from SSM Parameter Store"
 kubectl apply -f "$BUNDLE_DIR/app/namespace.yaml"
