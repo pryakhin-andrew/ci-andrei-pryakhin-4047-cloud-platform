@@ -18,7 +18,7 @@ locals {
     "postgres_roles.sql" = "${path.module}/../app/sql/postgres_roles.sql"
   })
   role_files = {
-    k3s        = ["common.sh", "k3s-server.sh", "k3s-agent.sh"]
+    k3s        = ["common.sh", "k3s-server.sh", "k3s-agent.sh", "k3s-node-gc.sh"]
     postgres   = ["common.sh", "postgres.sh", "pg-backup.sh", "pg-metrics.sh", "pg-restore-test.sh", "pg-roles-check.sh", "postgres_roles.sql"]
     clickhouse = ["common.sh", "clickhouse.sh"]
   }

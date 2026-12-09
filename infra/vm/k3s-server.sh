@@ -33,5 +33,28 @@ install_k3s server \
 until kubectl --kubeconfig /etc/rancher/k3s/k3s.yaml get nodes >/dev/null 2>&1; do sleep 5; done
 echo 'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml' > /etc/profile.d/kubeconfig.sh
 
+cat > /etc/systemd/system/k3s-node-gc.service <<'UNIT'
+[Unit]
+Description=Delete k3s nodes whose EC2 instance is gone
+After=k3s.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/platform/k3s-node-gc.sh
+UNIT
+cat > /etc/systemd/system/k3s-node-gc.timer <<'UNIT'
+[Unit]
+Description=Run k3s-node-gc every minute
+
+[Timer]
+OnBootSec=120
+OnUnitActiveSec=60
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now k3s-node-gc.timer
+
 install_cloudwatch_agent
 log "k3s server is ready"

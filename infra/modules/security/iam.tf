@@ -75,6 +75,11 @@ data "aws_iam_policy_document" "node_common" {
 
 data "aws_iam_policy_document" "server_extra" {
   statement {
+    sid       = "FindTerminatedNodes"
+    actions   = ["ec2:DescribeInstances"]
+    resources = ["*"]
+  }
+  statement {
     sid       = "ReadDeployBundles"
     actions   = ["s3:GetObject"]
     resources = ["${var.bucket_arn}/deploy/*"]
