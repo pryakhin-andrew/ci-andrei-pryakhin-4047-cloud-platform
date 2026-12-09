@@ -90,6 +90,8 @@ resource "aws_autoscaling_group" "agents" {
   health_check_type         = "EC2"
   health_check_grace_period = 300
   default_instance_warmup   = 180
+  metrics_granularity       = "1Minute"
+  enabled_metrics           = ["GroupDesiredCapacity", "GroupInServiceInstances"]
 
   launch_template {
     id      = aws_launch_template.node["agent"].id

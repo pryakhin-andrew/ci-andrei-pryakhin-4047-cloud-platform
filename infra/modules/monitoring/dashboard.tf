@@ -54,7 +54,7 @@ locals {
     },
     {
       title   = "DB disk used %"
-      metrics = [[{ expression = "SEARCH('{CWAgent,InstanceId,path} MetricName=\"disk_used_percent\"', 'Maximum', 300)", id = "disk" }]]
+      metrics = [[{ expression = "SEARCH('{CWAgent,InstanceId,fstype,path} MetricName=\"disk_used_percent\"', 'Maximum', 300)", id = "disk" }]]
     },
   ]
 }
