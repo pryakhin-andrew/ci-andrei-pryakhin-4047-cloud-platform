@@ -15,7 +15,7 @@ The variant is `k3s-on-autoscaled-vms`. The app tier must span two zones, sit be
 - AWS Load Balancer Controller: needs a cloud controller manager on k3s, too many moving parts for this size.
 
 ## Consequences
-The control plane is a single VM: if it dies, running pods keep serving but nothing new is scheduled until Terraform rebuilds it. Scale-in terminates agents without draining; the PDB and two replicas keep the app up, a lifecycle hook with drain would be the next step.
+The server carries the taint `CriticalAddonsOnly=true:NoExecute`, so app pods run only on agents: under load an untainted t4g.small server ran out of CPU credits and stopped answering SSM. The control plane is a single VM: if it dies, running pods keep serving but nothing new is scheduled until Terraform rebuilds it. Scale-in terminates agents without draining: for about 30-40 seconds the Services still point at pods on the dead node and a few requests time out (measured in the drills). A timer on the server deletes nodes whose instance is gone. An ASG lifecycle hook that drains the node first would remove the gap.
 
 ## Related choices
 - CI never talks to the Kubernetes API. GitHub Actions gets short-lived credentials through OIDC, uploads `k8s/` to the bucket and runs `k8s/deploy.sh` on the k3s server with SSM Run Command, so port 6443 stays private.

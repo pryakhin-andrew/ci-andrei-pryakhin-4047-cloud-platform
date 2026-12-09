@@ -10,4 +10,4 @@ Terraform generates an RSA key and a self-signed certificate for the ALB DNS nam
 - ACM public certificate: free and trusted, but needs a domain we control for DNS validation.
 
 ## Consequences
-Traffic is encrypted, but browsers show a warning because no public CA signed the certificate, and `curl`/k6 need `-k`. The private key lives in Terraform state, which is in an encrypted, versioned S3 bucket with public access blocked. With a domain we would switch to an ACM-issued certificate and remove the key from state.
+Traffic is encrypted, but browsers show a warning because no public CA signed the certificate, and `curl`/k6 need `-k`. The private key lives in Terraform state, which is local, ignored by git and kept only on the operator's encrypted laptop. With a domain we would switch to an ACM-issued certificate and remove the key from state.
