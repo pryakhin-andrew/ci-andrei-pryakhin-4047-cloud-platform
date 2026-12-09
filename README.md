@@ -190,16 +190,23 @@ Destroy after every work session: the NAT Gateway, the ALB and public IPv4 bill 
 
 ## Cost
 
-| Item | Per hour |
-|---|---|
-| NAT Gateway | $0.045 + $0.045/GB |
-| ALB | ~$0.025 |
-| 3 public IPv4 (NAT, ALB) | $0.015 |
-| 6 × t4g.small | $0 until 31.12.2026 (750 free hours a month), then $0.10 |
-| EBS, CloudWatch, KMS, S3 | ~$0.01 |
+On-demand prices for us-east-1 from the AWS Pricing API, 730 hours a month.
 
-About $0.10 per hour in December 2026, $0.20 after. Running 24/7 it would be ~$75-145 a month, over the $25 cap,
-so the platform only lives while it is being worked on. A budget with alerts at 50/80/100% of $25 is part of Terraform.
+| Item | Qty | $/h | $/month 24/7 |
+|---|---|---|---|
+| EC2 t4g.small: k3s server, 2 agents, 2 PostgreSQL, ClickHouse | 6 | 0.1008 | 73.58 |
+| NAT Gateway, plus $0.045/GB | 1 | 0.0450 | 32.85 |
+| ALB with about 1 LCU | 1 | 0.0305 | 22.27 |
+| Public IPv4: ALB in 2 zones, NAT | 3 | 0.0150 | 10.95 |
+| EBS gp3 (roots and 2 DB data disks) | 116 GB | 0.0127 | 9.28 |
+| EBS snapshots, 14 daily | ~20 GB | | 1.00 |
+| CloudWatch: ~24 metrics, 6 alarm metrics, logs | | | 8.30 |
+| ECR, S3, SSM standard parameters | | | 0.15 |
+| **Total** | | **~0.22** | **~158** |
+
+Running 24/7 is far over the $25 cap, so the platform only exists during work sessions (`make apply` / `make destroy`).
+Until 31 Dec 2026 the t4g free trial covers 750 t4g.small hours a month, so a session costs about $0.12 per hour.
+A budget with alerts at 50/80/100% of $25 (and a forecast alert) is part of Terraform.
 
 ## Security notes
 
