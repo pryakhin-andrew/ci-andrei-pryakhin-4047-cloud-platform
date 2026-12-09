@@ -18,7 +18,8 @@ ssm_secret() {
 }
 
 base_setup() {
-  log "base setup: packages and automatic security updates"
+  log "base setup: no SSH listener, packages and automatic security updates"
+  systemctl disable --now ssh.socket ssh.service 2>/dev/null || true
   echo 'DPkg::Lock::Timeout "600";' > /etc/apt/apt.conf.d/90lock-timeout
   apt-get update -q
   apt-get install -yq curl jq gettext-base unattended-upgrades
