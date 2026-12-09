@@ -151,7 +151,7 @@ module "cluster" {
     })
   })
 
-  depends_on = [aws_s3_object.bootstrap, module.security]
+  depends_on = [aws_s3_object.bootstrap, module.security, module.network]
 }
 
 module "database" {
@@ -200,7 +200,7 @@ module "database" {
     })
   })
 
-  depends_on = [aws_s3_object.bootstrap, module.security]
+  depends_on = [aws_s3_object.bootstrap, module.security, module.network]
 }
 
 module "monitoring" {

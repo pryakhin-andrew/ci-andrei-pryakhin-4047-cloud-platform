@@ -10,7 +10,7 @@ ENV
 chmod 0644 /etc/platform.env
 
 snap wait system seed.loaded
-snap install aws-cli --classic
+until snap install aws-cli --classic; do sleep 10; done
 install -d -m 0755 /opt/platform
 /snap/bin/aws s3 cp --recursive --region ${region} "s3://${bucket}/bootstrap/" /opt/platform/
 chmod 0755 /opt/platform/*.sh
