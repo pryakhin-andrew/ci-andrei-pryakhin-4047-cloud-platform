@@ -71,7 +71,6 @@ All variant values live in [infra/terraform.tfvars](infra/terraform.tfvars).
 ```
 app/                     FastAPI app (variant changes: password policy without symbol, presigned downloads)
 app/sql/postgres_roles.sql  admin, app_rw, app_ro, replicator and the schema, run on the primary at boot
-infra/bootstrap/         S3 bucket for Terraform state (run once)
 infra/                   root module and terraform.tfvars
 infra/modules/           network, storage, registry, security, cluster, database, logging, monitoring
 infra/vm/                startup scripts, uploaded to S3 and run by user data
@@ -100,25 +99,12 @@ brew install k6
 
 You also need Docker running, Terraform ≥ 1.10, AWS CLI v2 with the `andrey-admin` profile as default, `jq`.
 
-### 1. GitHub repository
+### 1. Terraform state
 
-Create a public repository from the template on GitHub (**Use this template**) named
-`ci-andrei-pryakhin-4047-cloud-platform`, then attach this working copy to it:
+State is local in `infra/terraform.tfstate`, ignored by git (`*.tfstate`). It contains the generated passwords, so it stays
+only on the operator's laptop with disk encryption (FileVault). A shared S3 backend with locking is the next step for a team.
 
-```bash
-git remote set-url origin https://github.com/pryakhin-andrew/ci-andrei-pryakhin-4047-cloud-platform.git
-git fetch origin && git reset --mixed origin/main
-```
-
-Commit and push. CI runs lint, tests, gitleaks, Terraform validate, Trivy and the password policy job on every push.
-
-### 2. Terraform state bucket (once)
-
-```bash
-make bootstrap
-```
-
-### 3. Your email for alarms and the budget
+### 2. Your email for alarms and the budget
 
 ```bash
 cp infra/local.auto.tfvars.example infra/local.auto.tfvars
@@ -126,7 +112,7 @@ cp infra/local.auto.tfvars.example infra/local.auto.tfvars
 
 Edit the email. The file is ignored by git.
 
-### 4. Build the platform
+### 3. Build the platform
 
 ```bash
 make tf-init
@@ -149,7 +135,7 @@ Check the cluster:
 scripts/k.sh get nodes -L topology.kubernetes.io/zone
 ```
 
-### 5. Image and first deploy
+### 4. Image and first deploy
 
 ```bash
 make push
@@ -165,14 +151,14 @@ curl -k "$(terraform -chdir=infra output -raw app_url)/readyz"
 
 `make push` builds `linux/arm64` and tags it with the current commit SHA, so commit first.
 
-### 6. CI/CD
+### 5. CI/CD
 
 In the GitHub repository settings, **Variables**: `AWS_ROLE_ARN` = `terraform -chdir=infra output -raw github_actions_role_arn`,
 `PLATFORM_UP` = `true`. From now on every push to `main` builds, scans, pushes and deploys.
 Set `PLATFORM_UP` to `false` while the platform is destroyed. Rollback: **Actions → rollback → Run workflow** with an older SHA,
 or `scripts/k.sh -n ci-andrei-pryakhin-4047 rollout undo deployment/app`.
 
-### 7. Look inside
+### 6. Look inside
 
 | What | Command |
 |---|---|
@@ -182,7 +168,7 @@ or `scripts/k.sh -n ci-andrei-pryakhin-4047 rollout undo deployment/app`.
 | CloudWatch dashboard | `terraform -chdir=infra output -raw dashboard_url` |
 | follow one request | Logs Insights saved query `ci-andrei-pryakhin-4047/trace-request-id`, request id from the `x-request-id` response header |
 
-### 8. Drills
+### 7. Drills
 
 | Drill | Command |
 |---|---|
@@ -194,14 +180,13 @@ or `scripts/k.sh -n ci-andrei-pryakhin-4047 rollout undo deployment/app`.
 | backup and restore vs RTO | `scripts/drills/db-restore.sh` |
 | DB failover vs RTO and RPO | `scripts/drills/db-failover.sh` |
 
-### 9. Tear down
+### 8. Tear down
 
 ```bash
 make destroy
 ```
 
 Destroy after every work session: the NAT Gateway, the ALB and public IPv4 bill per hour.
-At the very end also destroy `infra/bootstrap`.
 
 ## Cost
 

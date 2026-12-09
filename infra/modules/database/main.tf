@@ -18,7 +18,6 @@ resource "aws_launch_template" "db" {
   user_data     = base64encode(each.value.user_data)
 
   update_default_version = true
-  vpc_security_group_ids = [var.db_sg_id]
 
   iam_instance_profile {
     name = var.instance_profile
@@ -68,8 +67,9 @@ resource "aws_ebs_volume" "pg_data" {
 resource "aws_instance" "postgres" {
   for_each = local.postgres_nodes
 
-  subnet_id  = each.value.subnet.id
-  private_ip = each.value.ip
+  subnet_id              = each.value.subnet.id
+  private_ip             = each.value.ip
+  vpc_security_group_ids = [var.db_sg_id]
 
   launch_template {
     id      = aws_launch_template.db["postgres"].id
@@ -96,8 +96,9 @@ resource "aws_volume_attachment" "pg_data" {
 resource "aws_instance" "clickhouse" {
   count = var.clickhouse_enabled ? 1 : 0
 
-  subnet_id  = var.db_subnets[0].id
-  private_ip = var.ips.clickhouse
+  subnet_id              = var.db_subnets[0].id
+  private_ip             = var.ips.clickhouse
+  vpc_security_group_ids = [var.db_sg_id]
 
   launch_template {
     id      = aws_launch_template.db["clickhouse"].id

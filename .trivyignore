@@ -24,9 +24,11 @@ AWS-0057
 AVD-AWS-0132
 AWS-0132
 
-# SNS uses the AWS managed key alias/aws/sns
+# SNS uses the AWS managed key alias/aws/sns, a customer managed key costs $1 per month
 AVD-AWS-0095
 AWS-0095
+AVD-AWS-0136
+AWS-0136
 
 # aws_instance root volumes are encrypted through the launch template, the scanner does not resolve it
 AVD-AWS-0131

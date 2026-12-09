@@ -14,7 +14,7 @@ resource "aws_launch_template" "node" {
   user_data     = base64encode(each.value.user_data)
 
   update_default_version = true
-  vpc_security_group_ids = [var.nodes_sg_id]
+  vpc_security_group_ids = each.key == "agent" ? [var.nodes_sg_id] : null
 
   iam_instance_profile {
     name = each.value.profile
@@ -61,8 +61,9 @@ resource "aws_launch_template" "node" {
 }
 
 resource "aws_instance" "server" {
-  subnet_id  = var.app_subnet_ids[0]
-  private_ip = var.server_private_ip
+  subnet_id              = var.app_subnet_ids[0]
+  private_ip             = var.server_private_ip
+  vpc_security_group_ids = [var.nodes_sg_id]
 
   launch_template {
     id      = aws_launch_template.node["server"].id
