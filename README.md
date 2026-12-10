@@ -212,8 +212,8 @@ A budget with alerts at 50/80/100% of $25 (and a forecast alert) is part of Terr
 
 - No SSH anywhere: SSM Session Manager only, no key pairs, no port 22 in any security group.
 - No access keys: instance roles for VMs, OIDC for GitHub Actions.
-- Secrets are `random_password` → SSM `SecureString`. They are in Terraform state, which is in a versioned,
-  KMS-encrypted S3 bucket with public access blocked and TLS-only access.
+- Secrets are `random_password` → SSM `SecureString`. They are also in Terraform state, which is local,
+  ignored by git and kept only on the operator's laptop.
 - IMDSv2 is required everywhere. k3s nodes use hop limit 2, so pods use the node role: the app pods can
   read and write `items/*` in the bucket and pull their own image. With IRSA-like workload identity
   (not available on plain k3s) each pod would get its own role.
@@ -227,3 +227,13 @@ A budget with alerts at 50/80/100% of $25 (and a forecast alert) is part of Terr
 | ALB 502/503 | `scripts/k.sh -n ci-andrei-pryakhin-4047 get pods`, target health in the EC2 console, `curl /readyz` |
 | `/readyz` 503 | DB: `scripts/session.sh pg-primary`, `sudo systemctl status postgresql@18-main`, `sudo ss -tulpn` |
 | deploy failed | output of `scripts/deploy.sh`, `scripts/k.sh -n ci-andrei-pryakhin-4047 describe pod <pod>` |
+
+## What I learned
+
+- A green `terraform apply` does not mean a working platform. VMs booted before the NAT route existed and failed in user data,
+  and that only showed up on the second rebuild from zero.
+- An alarm that changes state is not a delivered alert. CloudWatch could not publish to the encrypted SNS topic, the alarm
+  history looked fine and no email arrived. Check the whole path, not the state.
+- Keep workloads off the control plane. Under load the app pods took the k3s server down together with SSM access to it.
+- Plain k3s has no cloud controller, so nodes terminated by the Auto Scaling group have to be removed from the cluster by us.
+- Drills find what reading the code does not: losing a node without a drain costs 30-40 seconds of partial errors.

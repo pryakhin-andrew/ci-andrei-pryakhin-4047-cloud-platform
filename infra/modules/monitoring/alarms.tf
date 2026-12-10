@@ -1,6 +1,5 @@
 resource "aws_sns_topic" "alerts" {
-  name              = "${var.prefix}-alerts"
-  kms_master_key_id = "alias/aws/sns"
+  name = "${var.prefix}-alerts"
 }
 
 resource "aws_sns_topic_subscription" "email" {

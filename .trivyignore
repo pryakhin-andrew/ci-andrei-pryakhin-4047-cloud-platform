@@ -24,7 +24,8 @@ AWS-0057
 AVD-AWS-0132
 AWS-0132
 
-# SNS uses the AWS managed key alias/aws/sns, a customer managed key costs $1 per month
+# The alert topic is not encrypted: CloudWatch alarms cannot publish to a topic encrypted with the AWS managed key,
+# a customer managed key costs $1 per month, and alarm messages contain no secrets
 AVD-AWS-0095
 AWS-0095
 AVD-AWS-0136
