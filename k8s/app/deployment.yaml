@@ -39,12 +39,16 @@ spec:
           labelSelector:
             matchLabels:
               app: rehearsal-rooms
+          matchLabelKeys:
+            - pod-template-hash
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels:
               app: rehearsal-rooms
+          matchLabelKeys:
+            - pod-template-hash
       containers:
         - name: app
           image: campus-app
