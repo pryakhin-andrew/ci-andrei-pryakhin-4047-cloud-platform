@@ -7,6 +7,8 @@ a 3-tier network in two zones, a k3s cluster on autoscaled VMs behind an ALB, a 
 primary and replica plus ClickHouse, S3 storage, IAM and secrets, CloudWatch monitoring, CI/CD and drills.
 Everything is Terraform and can be rebuilt from zero.
 
+Demo video, 4 minutes: [the live platform, an alert firing and resolving, a database failover](https://drive.google.com/file/d/1TFpSWD3S5J-2sjj1U8D8gTSKE4Vp8m88/view?usp=sharing).
+
 ## Architecture
 
 ```mermaid
