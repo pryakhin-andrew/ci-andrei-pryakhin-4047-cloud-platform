@@ -11,4 +11,8 @@ One NAT Gateway in `public-us-east-1a`. One private route table, shared by the a
 - A NAT instance: cheaper, but it is one more VM to patch and monitor.
 
 ## Consequences
-If `us-east-1a` fails, nodes in `us-east-1b` keep serving traffic (the ALB is in both zones, pods are already pulled) but lose internet egress: new image pulls and SSM sessions fail until the zone is back. Acceptable for a course platform; in production we would run one NAT per zone.
+If only the NAT Gateway fails, users notice nothing: traffic comes in through the ALB and S3 has its own endpoint. Nodes lose internet egress, so new image pulls and SSM sessions fail until it is back.
+
+If the whole `us-east-1a` fails, the site stops working. The primary database and the k3s server are in the same zone as the NAT. The replica in `us-east-1b` keeps the data, but `scripts/drills/db-failover.sh` cannot run because it needs SSM and the k3s server. Recovery starts with a NAT and a k3s server in `us-east-1b`, then the replica is promoted and the app is deployed again. This case was not tested.
+
+Acceptable for a course platform. In production we would run one NAT per zone and three k3s servers across zones.
