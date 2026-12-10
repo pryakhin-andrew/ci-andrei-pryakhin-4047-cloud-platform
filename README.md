@@ -35,7 +35,7 @@ flowchart TB
   appA & appB & dbA & dbB -->|gateway endpoint| s3[(S3 ci-andrei-pryakhin-4047-data<br/>items/, backups/, deploy/, bootstrap/)]
   ecr[(ECR ci-andrei-pryakhin-4047-app)] -.->|node role pull| appA & appB
   ssm[(SSM Parameter Store<br/>passwords, k3s token)] -.-> appA & dbA & dbB
-  cw[CloudWatch<br/>dashboard, 5 alarms, logs] -.->|SNS email| user
+  cw[CloudWatch<br/>dashboard, 4 alarms, logs] -.->|SNS email| user
   gh[GitHub Actions] -->|OIDC role| ecr
   gh -->|SSM Run Command| appA
 ```

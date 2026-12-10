@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hits the app through the ALB 5 times a second and reports every non-200 answer.
+# Hits the app through the ALB about once a second and reports every non-200 answer.
 #   scripts/drills/probe.sh [seconds]
 set -euo pipefail
 source "$(dirname "$0")/../lib.sh"
